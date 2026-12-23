@@ -293,6 +293,17 @@
   form .btn{width:100%}
   .form-note{color:var(--muted);font-size:13px;text-align:center;margin:14px 0 0}
   .form-note a{color:var(--blue);font-weight:600}
+  form{position:relative}
+  form .hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;opacity:0;overflow:hidden}
+  form .btn:disabled{opacity:.7;cursor:wait;transform:none;box-shadow:none}
+  .btn .spin{flex:none;width:18px;height:18px;border-radius:50%;
+    border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .form-status{margin:16px 0 0;padding:14px 16px;border-radius:14px;
+    font-size:14.5px;font-weight:700;line-height:1.55;text-align:center}
+  .form-status.is-success{background:#e6f7ee;color:var(--green);border:1px solid #b7e4c7}
+  .form-status.is-error{background:#fdecec;color:#b42318;border:1px solid #f5c2c0}
+  .form-status a{color:inherit;text-decoration:underline;text-underline-offset:3px}
   footer{background:var(--deep);color:#b9cff3;
     padding:52px 0 calc(52px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   .foot{display:grid;grid-template-columns:1.2fr .7fr .7fr;gap:48px}
@@ -1214,10 +1225,18 @@
           <span><b>Email</b><span>tamim20059070k@gmail.com</span></span>
         </a>
       </div>
-      <form id="contactForm">
+      <form id="contactForm" action="https://formsubmit.co/tamim20059070k@gmail.com" method="POST">
+        <input type="hidden" name="_subject" value="New project enquiry from my portfolio" />
+        <input type="hidden" name="_template" value="table" />
+        <input type="hidden" name="_captcha" value="false" />
+        <input class="hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <div class="field">
           <label for="fName">What should I call you?</label>
-          <input id="fName" name="name" type="text" placeholder="Your name" required />
+          <input id="fName" name="name" type="text" placeholder="Your name" autocomplete="name" required />
+        </div>
+        <div class="field">
+          <label for="fEmail">Your email</label>
+          <input id="fEmail" name="email" type="email" placeholder="you@example.com" autocomplete="email" required />
         </div>
         <div class="field">
           <label for="fService">What are we making?</label>
@@ -1233,8 +1252,9 @@
           <label for="fMsg">Tell me about your business</label>
           <textarea id="fMsg" name="message" placeholder="e.g. We run a small restaurant, only on Facebook so far. We need a website with our menu..." required></textarea>
         </div>
-        <button class="btn btn-blue" type="submit">Write me an email</button>
-        <p class="form-note">This opens your email app with everything filled in — just press send. Prefer chatting? I&rsquo;m quicker on <a href="https://t.me/tamim6980" target="_blank" rel="noopener">Telegram</a>.</p>
+        <button class="btn btn-blue" type="submit" id="fSubmit">Send message</button>
+        <p class="form-status" id="formStatus" role="status" aria-live="polite" hidden></p>
+        <p class="form-note">This sends straight to my inbox — I&rsquo;ll reply to your email. Prefer chatting? I&rsquo;m quicker on <a href="https://t.me/tamim6980" target="_blank" rel="noopener">Telegram</a>.</p>
       </form>
     </div>
   </div>
@@ -1459,15 +1479,69 @@
     faqList.appendChild(wrap);
   });
 
-  /* contact form -> mailto */
-  document.getElementById("contactForm").addEventListener("submit", function(e){
+  /* contact form -> FormSubmit AJAX: sends straight to Tamim's Gmail,
+     no redirect. The very first submission triggers a one-time
+     activation email to Tamim; after he clicks it, messages land
+     in his inbox. */
+  var contactForm = document.getElementById("contactForm");
+  var submitBtn = document.getElementById("fSubmit");
+  var formStatus = document.getElementById("formStatus");
+  var btnLabel = submitBtn.textContent;
+  function showStatus(kind, html){
+    formStatus.className = "form-status is-" + kind;
+    formStatus.innerHTML = html;
+    formStatus.hidden = false;
+  }
+  contactForm.addEventListener("submit", function(e){
     e.preventDefault();
+    if(submitBtn.disabled) return;
     var name = document.getElementById("fName").value.trim();
+    var email = document.getElementById("fEmail").value.trim();
     var service = document.getElementById("fService").value;
     var msg = document.getElementById("fMsg").value.trim();
-    var subject = encodeURIComponent("Project enquiry: " + service + " — " + name);
-    var body = encodeURIComponent("Hi Tamim,\n\nI need: " + service + "\n\n" + msg + "\n\n— " + name);
-    window.location.href = "mailto:tamim20059070k@gmail.com?subject=" + subject + "&body=" + body;
+    var honey = contactForm.querySelector('[name="_honey"]').value;
+
+    submitBtn.disabled = true;
+    submitBtn.setAttribute("aria-busy", "true");
+    submitBtn.innerHTML = '<span class="spin" aria-hidden="true"></span>Sending&hellip;';
+    formStatus.hidden = true;
+
+    fetch("https://formsubmit.co/ajax/tamim20059070k@gmail.com", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        name: name,
+        email: email,
+        service: service,
+        message: msg,
+        _subject: "Project enquiry: " + service + " — " + name,
+        _template: "table",
+        _captcha: "false",
+        _honey: honey
+      })
+    }).then(function(res){
+      return res.json().catch(function(){ return {}; }).then(function(data){
+        var ok = res.ok && (data.success === true || data.success === "true");
+        if(!ok) throw new Error(data.message || ("HTTP " + res.status));
+        contactForm.reset();
+        showStatus("success",
+          "Message sent — thank you! I&rsquo;ll reply to your email soon.");
+        submitBtn.innerHTML = "Message sent &#10003;";
+        setTimeout(function(){
+          submitBtn.disabled = false;
+          submitBtn.removeAttribute("aria-busy");
+          submitBtn.textContent = btnLabel;
+        }, 4000);
+      });
+    }).catch(function(){
+      showStatus("error",
+        "Sorry, that didn&rsquo;t send. Please try again, or reach me on " +
+        '<a href="https://t.me/tamim6980" target="_blank" rel="noopener">Telegram</a> ' +
+        'or <a href="https://wa.me/8801631185698" target="_blank" rel="noopener">WhatsApp</a>.');
+      submitBtn.disabled = false;
+      submitBtn.removeAttribute("aria-busy");
+      submitBtn.textContent = btnLabel;
+    });
   });
 
   /* ===== motion ===== */
