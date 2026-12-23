@@ -806,6 +806,24 @@
     .dark-cta{grid-template-columns:1fr 1fr}
   }
 
+  /* ===== stability fix — the page must not jump up and down =====
+     The typed headline phrase changes length every second; short
+     one-line phrases plus reserving the widest phrase's space
+     (invisible sizer, same grid cell) keeps the headline, buttons
+     and everything below perfectly still.
+     Endless bobbing/floating is off too: entrance, marquee and hover
+     motion stay, but nothing drifts up and down on its own. */
+  .type-wrap{display:grid}
+  .type-wrap::before{content:"worth messaging.";visibility:hidden;grid-area:1/1}
+  .type-line{grid-area:1/1}
+  .portrait img,.portrait .ring,.bubble-top,.bubble-bottom,.float-chip,
+  .phone-frame,.about-photo .bubble,.hero::before,.hero::after{animation:none}
+  .float-wa{animation:waPulse 2.6s ease-out infinite}
+  .detail-card::after{display:none}
+  @media (max-width:640px){
+    .type-wrap{display:grid;min-height:0}
+  }
+
 </style>
 </head>
 <body>
@@ -842,7 +860,7 @@
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <h1>Assalamu alaikum, I&rsquo;m Tamim. I make your business <span class="type-wrap"><span id="typeWord">easy to find online.</span><span class="caret" aria-hidden="true"></span></span></h1>
+        <h1>Assalamu alaikum, I&rsquo;m Tamim. I make your business <span class="type-wrap"><span class="type-line"><span id="typeWord">easy to find.</span><span class="caret" aria-hidden="true"></span></span></span></h1>
         <p class="hero-p">I&rsquo;m <b>Tamim Mursalin Bhuya</b>, a freelancer from <b>Bangladesh</b>. I design <b>websites and logos</b>, draw <b>vector backgrounds</b> for microstock, and I&rsquo;m learning <b>SEO by doing it</b> — on my own WordPress site first, so I never sell you something I haven&rsquo;t tried myself.</p>
         <div class="hero-cta">
           <a class="btn btn-blue" href="https://wa.me/8801631185698" target="_blank" rel="noopener" aria-label="Hire Me on WhatsApp">
@@ -1229,6 +1247,8 @@
         <input type="hidden" name="_subject" value="New project enquiry from my portfolio" />
         <input type="hidden" name="_template" value="table" />
         <input type="hidden" name="_captcha" value="false" />
+        <input type="hidden" name="_url" value="https://tamimmursalin.github.io/portfolio/" />
+        <input type="hidden" name="_next" value="https://tamimmursalin.github.io/portfolio/?message=sent#contact" />
         <input class="hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <div class="field">
           <label for="fName">What should I call you?</label>
@@ -1415,7 +1435,6 @@
     b.setAttribute("aria-selected", i === 0 ? "true" : "false");
     b.innerHTML = '<span class="ic">' + ICONS[p.icon] + '</span>' + p.label;
     b.addEventListener("click", function(){
-      pickerAuto = false;
       listEl.querySelectorAll(".pick").forEach(function(el){
         el.classList.remove("active"); el.setAttribute("aria-selected","false");
       });
@@ -1425,18 +1444,9 @@
     listEl.appendChild(b);
   });
   renderDetail(0);
-  var pickerAuto = true, pickerIdx = 0;
-  setInterval(function(){
-    if(!pickerAuto || document.hidden) return;
-    var r = detailEl.getBoundingClientRect();
-    if(r.bottom < 0 || r.top > window.innerHeight) return;
-    pickerIdx = (pickerIdx + 1) % PROBLEMS.length;
-    listEl.querySelectorAll(".pick").forEach(function(el, j){
-      el.classList.toggle("active", j === pickerIdx);
-      el.setAttribute("aria-selected", j === pickerIdx ? "true" : "false");
-    });
-    renderDetail(pickerIdx);
-  }, 3400);
+  /* No auto-rotation: swapping the card on a timer changed its height
+     and made the whole page below jump up and down while reading.
+     The card now changes only when a visitor taps a problem. */
 
   /* FAQ */
   var FAQS = [
@@ -1492,6 +1502,25 @@
     formStatus.innerHTML = html;
     formStatus.hidden = false;
   }
+  if(/[?&]message=sent\b/.test(window.location.search)){
+    showStatus("success",
+      "Message sent — thank you! I&rsquo;ll reply to your email soon.");
+  }
+  function fallbackLinks(name, email, service, msg){
+    var text = "Assalamu alaikum Tamim, I am " + name + " (" + email + ").\n" +
+      "I need: " + service + "\n\n" + msg;
+    var wa = "https://wa.me/8801631185698?text=" + encodeURIComponent(text);
+    var mail = "mailto:tamim20059070k@gmail.com?subject=" +
+      encodeURIComponent("Project enquiry: " + service + " — " + name) +
+      "&body=" + encodeURIComponent(text);
+    return '<br><a href="' + wa + '" target="_blank" rel="noopener">Send this message on WhatsApp</a>' +
+      ' &middot; <a href="' + mail + '">Send it from your email app</a>';
+  }
+  function resetSubmitBtn(){
+    submitBtn.disabled = false;
+    submitBtn.removeAttribute("aria-busy");
+    submitBtn.textContent = btnLabel;
+  }
   contactForm.addEventListener("submit", function(e){
     e.preventDefault();
     if(submitBtn.disabled) return;
@@ -1499,53 +1528,70 @@
     var email = document.getElementById("fEmail").value.trim();
     var service = document.getElementById("fService").value;
     var msg = document.getElementById("fMsg").value.trim();
-    var honey = contactForm.querySelector('[name="_honey"]').value;
+    /* The _honey field is deliberately not sent: browser autofill can
+       fill it, and FormSubmit silently drops any submission where the
+       honeypot has a value — one way real messages vanished. */
 
     submitBtn.disabled = true;
     submitBtn.setAttribute("aria-busy", "true");
     submitBtn.innerHTML = '<span class="spin" aria-hidden="true"></span>Sending&hellip;';
     formStatus.hidden = true;
 
+    var controller = ("AbortController" in window) ? new AbortController() : null;
+    var timer = controller ? setTimeout(function(){ controller.abort(); }, 25000) : null;
+
     fetch("https://formsubmit.co/ajax/tamim20059070k@gmail.com", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      signal: controller ? controller.signal : undefined,
       body: JSON.stringify({
         name: name,
         email: email,
         service: service,
         message: msg,
         _subject: "Project enquiry: " + service + " — " + name,
+        _replyto: email,
         _template: "table",
         _captcha: "false",
-        _honey: honey
+        _url: "https://tamimmursalin.github.io/portfolio/"
       })
     }).then(function(res){
       return res.json().catch(function(){ return {}; }).then(function(data){
+        if(timer) clearTimeout(timer);
+        var serverMsg = String(data.message || "");
+        /* FormSubmit answers HTTP 200 even when it refuses. Until Tamim
+           clicks the one-time "Activate Form" link emailed to him
+           (check Spam too), nothing is delivered — say so plainly
+           instead of pretending, and keep the typed message. */
+        if(/activat/i.test(serverMsg)){
+          showStatus("error",
+            "Almost there — this form still needs its one-time activation. " +
+            "Tamim: check tamim20059070k@gmail.com (Spam folder too) for the " +
+            "&ldquo;Activate Form&rdquo; email, click it, then send again." +
+            fallbackLinks(name, email, service, msg));
+          resetSubmitBtn();
+          return;
+        }
         var ok = res.ok && (data.success === true || data.success === "true");
-        if(!ok) throw new Error(data.message || ("HTTP " + res.status));
+        if(!ok) throw new Error(serverMsg || ("HTTP " + res.status));
         contactForm.reset();
         showStatus("success",
           "Message sent — thank you! I&rsquo;ll reply to your email soon.");
         submitBtn.innerHTML = "Message sent &#10003;";
-        setTimeout(function(){
-          submitBtn.disabled = false;
-          submitBtn.removeAttribute("aria-busy");
-          submitBtn.textContent = btnLabel;
-        }, 4000);
+        setTimeout(resetSubmitBtn, 4000);
       });
     }).catch(function(){
+      if(timer) clearTimeout(timer);
       showStatus("error",
-        "Sorry, that didn&rsquo;t send. Please try again, or reach me on " +
-        '<a href="https://t.me/tamim6980" target="_blank" rel="noopener">Telegram</a> ' +
-        'or <a href="https://wa.me/8801631185698" target="_blank" rel="noopener">WhatsApp</a>.');
-      submitBtn.disabled = false;
-      submitBtn.removeAttribute("aria-busy");
-      submitBtn.textContent = btnLabel;
+        "Sorry, the email didn&rsquo;t go through. Your message is still " +
+        "written above — send it in one tap instead:" +
+        fallbackLinks(name, email, service, msg));
+      resetSubmitBtn();
     });
   });
 
   /* ===== motion ===== */
-  var reduceMotion = false; /* owner asked for visible motion like the reference site */
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* header shadow once scrolled */
   var headerEl = document.querySelector("header");
@@ -1555,7 +1601,9 @@
 
   if(!reduceMotion){
     /* typewriter headline, like the reference */
-    var phrases = ["easy to find online.", "look like you mean it.", "worth messaging first."];
+    /* Short phrases: each fits one line at phone and desktop widths,
+       so typing never changes the headline height. */
+    var phrases = ["easy to find.", "look trusted.", "worth messaging."];
     var typeEl = document.getElementById("typeWord");
     var pi = 0, ci = phrases[0].length, deleting = true;
     function typeTick(){
@@ -1577,22 +1625,8 @@
     }
     setTimeout(typeTick, 1000);
 
-    /* hero portrait follows the pointer a little */
-    var heroEl = document.querySelector(".hero");
-    var portraitEl = document.querySelector(".portrait");
-    if(window.matchMedia("(pointer: fine)").matches){
-      heroEl.addEventListener("mousemove", function(e){
-        var r = heroEl.getBoundingClientRect();
-        var x = (e.clientX - r.left) / r.width - 0.5;
-        var y = (e.clientY - r.top) / r.height - 0.5;
-        portraitEl.style.setProperty("--px", (x * 16).toFixed(1) + "px");
-        portraitEl.style.setProperty("--py", (y * 12).toFixed(1) + "px");
-      });
-      heroEl.addEventListener("mouseleave", function(){
-        portraitEl.style.setProperty("--px", "0px");
-        portraitEl.style.setProperty("--py", "0px");
-      });
-    }
+    /* No pointer parallax on the portrait: it drifted up and down
+       with the mouse and made the hero feel unstable. */
 
     /* scroll reveal for sections and cards */
     var revealSel = "section h2, section .sub, .tabs, .path, .leak-row, .promises, " +
