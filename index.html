@@ -1247,9 +1247,7 @@
         <input type="hidden" name="_subject" value="New project enquiry from my portfolio" />
         <input type="hidden" name="_template" value="table" />
         <input type="hidden" name="_captcha" value="false" />
-        <input type="hidden" name="_url" value="https://tamimmursalin.github.io/portfolio/" />
-        <input type="hidden" name="_next" value="https://tamimmursalin.github.io/portfolio/?message=sent#contact" />
-        <input class="hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" />
+        <input type="hidden" name="_next" value="https://tamimmursalin.github.io/portfolio/?sent=1#contact" />
         <div class="field">
           <label for="fName">What should I call you?</label>
           <input id="fName" name="name" type="text" placeholder="Your name" autocomplete="name" required />
@@ -1274,7 +1272,7 @@
         </div>
         <button class="btn btn-blue" type="submit" id="fSubmit">Send message</button>
         <p class="form-status" id="formStatus" role="status" aria-live="polite" hidden></p>
-        <p class="form-note">This sends straight to my inbox — I&rsquo;ll reply to your email. Prefer chatting? I&rsquo;m quicker on <a href="https://t.me/tamim6980" target="_blank" rel="noopener">Telegram</a>.</p>
+        <p class="form-note">This sends straight to my inbox — I&rsquo;ll reply to your email. Prefer chatting? Message me on <a href="https://wa.me/8801631185698" target="_blank" rel="noopener">WhatsApp</a> or <a href="https://t.me/tamim6980" target="_blank" rel="noopener">Telegram</a>, or email <a href="mailto:tamim20059070k@gmail.com">tamim20059070k@gmail.com</a>.</p>
       </form>
     </div>
   </div>
@@ -1489,105 +1487,33 @@
     faqList.appendChild(wrap);
   });
 
-  /* contact form -> FormSubmit AJAX: sends straight to Tamim's Gmail,
-     no redirect. The very first submission triggers a one-time
-     activation email to Tamim; after he clicks it, messages land
-     in his inbox. */
+  /* Contact form: plain HTML POST to FormSubmit (no AJAX).
+     AJAX submissions cannot trigger FormSubmit's one-time activation,
+     so the browser posts the form normally; FormSubmit then redirects
+     back here with ?sent=1 and we show the success message below.
+     The first-ever submission sends Tamim an "Activate Form" email —
+     once he clicks it, every message lands in his Gmail inbox. */
   var contactForm = document.getElementById("contactForm");
   var submitBtn = document.getElementById("fSubmit");
   var formStatus = document.getElementById("formStatus");
-  var btnLabel = submitBtn.textContent;
   function showStatus(kind, html){
     formStatus.className = "form-status is-" + kind;
     formStatus.innerHTML = html;
     formStatus.hidden = false;
   }
-  if(/[?&]message=sent\b/.test(window.location.search)){
+  if(/[?&](sent=1|message=sent)\b/.test(window.location.search)){
     showStatus("success",
-      "Message sent — thank you! I&rsquo;ll reply to your email soon.");
+      "Message sent — thank you! I&rsquo;ll reply to your email soon. " +
+      "Need me faster? <a href=\"https://wa.me/8801631185698\" target=\"_blank\" rel=\"noopener\">WhatsApp me</a>.");
   }
-  function fallbackLinks(name, email, service, msg){
-    var text = "Assalamu alaikum Tamim, I am " + name + " (" + email + ").\n" +
-      "I need: " + service + "\n\n" + msg;
-    var wa = "https://wa.me/8801631185698?text=" + encodeURIComponent(text);
-    var mail = "mailto:tamim20059070k@gmail.com?subject=" +
-      encodeURIComponent("Project enquiry: " + service + " — " + name) +
-      "&body=" + encodeURIComponent(text);
-    return '<br><a href="' + wa + '" target="_blank" rel="noopener">Send this message on WhatsApp</a>' +
-      ' &middot; <a href="' + mail + '">Send it from your email app</a>';
-  }
-  function resetSubmitBtn(){
-    submitBtn.disabled = false;
-    submitBtn.removeAttribute("aria-busy");
-    submitBtn.textContent = btnLabel;
-  }
-  contactForm.addEventListener("submit", function(e){
-    e.preventDefault();
-    if(submitBtn.disabled) return;
-    var name = document.getElementById("fName").value.trim();
-    var email = document.getElementById("fEmail").value.trim();
-    var service = document.getElementById("fService").value;
-    var msg = document.getElementById("fMsg").value.trim();
-    /* The _honey field is deliberately not sent: browser autofill can
-       fill it, and FormSubmit silently drops any submission where the
-       honeypot has a value — one way real messages vanished. */
-
-    submitBtn.disabled = true;
+  contactForm.addEventListener("submit", function(){
+    /* Do not preventDefault: the browser must POST the form itself.
+       Just show progress and block double-taps while it sends. */
     submitBtn.setAttribute("aria-busy", "true");
+    submitBtn.style.pointerEvents = "none";
+    submitBtn.style.opacity = ".75";
     submitBtn.innerHTML = '<span class="spin" aria-hidden="true"></span>Sending&hellip;';
     formStatus.hidden = true;
-
-    var controller = ("AbortController" in window) ? new AbortController() : null;
-    var timer = controller ? setTimeout(function(){ controller.abort(); }, 25000) : null;
-
-    fetch("https://formsubmit.co/ajax/tamim20059070k@gmail.com", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      signal: controller ? controller.signal : undefined,
-      body: JSON.stringify({
-        name: name,
-        email: email,
-        service: service,
-        message: msg,
-        _subject: "Project enquiry: " + service + " — " + name,
-        _replyto: email,
-        _template: "table",
-        _captcha: "false",
-        _url: "https://tamimmursalin.github.io/portfolio/"
-      })
-    }).then(function(res){
-      return res.json().catch(function(){ return {}; }).then(function(data){
-        if(timer) clearTimeout(timer);
-        var serverMsg = String(data.message || "");
-        /* FormSubmit answers HTTP 200 even when it refuses. Until Tamim
-           clicks the one-time "Activate Form" link emailed to him
-           (check Spam too), nothing is delivered — say so plainly
-           instead of pretending, and keep the typed message. */
-        if(/activat/i.test(serverMsg)){
-          showStatus("error",
-            "Almost there — this form still needs its one-time activation. " +
-            "Tamim: check tamim20059070k@gmail.com (Spam folder too) for the " +
-            "&ldquo;Activate Form&rdquo; email, click it, then send again." +
-            fallbackLinks(name, email, service, msg));
-          resetSubmitBtn();
-          return;
-        }
-        var ok = res.ok && (data.success === true || data.success === "true");
-        if(!ok) throw new Error(serverMsg || ("HTTP " + res.status));
-        contactForm.reset();
-        showStatus("success",
-          "Message sent — thank you! I&rsquo;ll reply to your email soon.");
-        submitBtn.innerHTML = "Message sent &#10003;";
-        setTimeout(resetSubmitBtn, 4000);
-      });
-    }).catch(function(){
-      if(timer) clearTimeout(timer);
-      showStatus("error",
-        "Sorry, the email didn&rsquo;t go through. Your message is still " +
-        "written above — send it in one tap instead:" +
-        fallbackLinks(name, email, service, msg));
-      resetSubmitBtn();
-    });
   });
 
   /* ===== motion ===== */
